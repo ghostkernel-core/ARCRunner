@@ -74,7 +74,12 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Re-enable this workflow (resets the 60-day inactivity timer)
+      # semgrep.yml is a required check on main and has its own weekly schedule, so it gets
+      # disabled the same way (it was, by 2026-11-28, and blocked every PR until re-enabled).
+      - name: Re-enable scheduled workflows (resets the 60-day inactivity timer)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/build-runner-image.yml/enable"
+        run: |
+          for wf in build-runner-image.yml semgrep.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"
+          done
