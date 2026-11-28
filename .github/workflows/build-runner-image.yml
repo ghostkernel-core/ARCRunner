@@ -60,3 +60,26 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ steps.snap.outputs.tag }}
+
+  # GitHub disables a scheduled workflow after 60 days with no repository activity. When that
+  # happened on 2026-11-05 the pools stopped getting fresh images, GitHub rejected the old
+  # runner agent, and both ARC scale sets went into an "outdated" loop with 0 runners.
+  # Re-enabling the workflow through the API on every scheduled run resets that inactivity
+  # clock without a commit, so `protect-main` is never involved. Separate job so only it gets
+  # `actions: write`.
+  keepalive:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # semgrep.yml is a required check on main and has its own weekly schedule, so it gets
+      # disabled the same way (it was, by 2026-11-28, and blocked every PR until re-enabled).
+      - name: Re-enable scheduled workflows (resets the 60-day inactivity timer)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for wf in build-runner-image.yml semgrep.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"
+          done
