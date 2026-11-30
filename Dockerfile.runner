@@ -16,15 +16,18 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
 # CI belt (mirrors runner-provision.sh [3/9]); ripgrep baked in (4 repos apt-install it per job)
+# eatmydata: the shared ci.yml preloads libeatmydata in test jobs so fsync is a no-op there
+# (ephemeral pods; one pool's disk takes 6-8 ms per fsync, which made SQLite suites 4x slower).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       apt-transport-https build-essential bzip2 ca-certificates cmake curl \
-      dnsutils file git git-lfs gnupg jq locales lsb-release make \
+      dnsutils eatmydata file git git-lfs gnupg jq locales lsb-release make \
       netcat-openbsd openssh-client p7zip-full parallel pkg-config \
       python3 python3-dev python3-pip python3-venv ripgrep rsync shellcheck \
       software-properties-common sqlite3 sudo tree unzip wget xz-utils \
       zip zstd \
     && git lfs install --system --skip-repo \
     && locale-gen en_US.UTF-8 \
+    && test -f /usr/lib/x86_64-linux-gnu/libeatmydata.so \
     && rm -rf /var/lib/apt/lists/*
 
 # GitHub CLI
