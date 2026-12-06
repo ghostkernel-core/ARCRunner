@@ -72,6 +72,38 @@ chown -R runner:runner "$PLAYWRIGHT_BROWSERS_PATH"
 rm -rf /var/lib/apt/lists/*
 EOF
 
+# npm Playwright browsers, seeded next to the Python ones in the same shared path.
+# The apps that run `npx playwright install chromium` use the *npm* package, which tracks its
+# own browser revisions: @playwright/test 1.60 asks for chromium v1223 + its headless shell +
+# ffmpeg, none of which the Python package above bakes, so every e2e job re-downloaded all
+# three (about 22 s on cloud, longer on home). Pinning the npm release here makes that step a
+# no-op. BUMP THIS when a repo bumps @playwright/test (check frontend/package-lock.json); the
+# nightly rebuild does not move a pinned ARG. The build fails if the browsers cannot launch.
+ARG NPM_PLAYWRIGHT_VERSION=1.60.0
+RUN <<'EOF'
+set -eux
+d="$(mktemp -d)"
+cd "$d"
+npm init -y >/dev/null
+npm install --no-audit --no-fund "playwright@${NPM_PLAYWRIGHT_VERSION}"
+npx playwright install chromium
+revision="$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find(b => b.name === 'chromium').revision")"
+test -d "${PLAYWRIGHT_BROWSERS_PATH}/chromium-${revision}"
+test -d "${PLAYWRIGHT_BROWSERS_PATH}/chromium_headless_shell-${revision}"
+node - <<'JS'
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+  await (await browser.newContext()).newPage();
+  await browser.close();
+  console.log('npm playwright chromium smoke test OK');
+})().catch((error) => { console.error(error); process.exit(1); });
+JS
+chown -R runner:runner "$PLAYWRIGHT_BROWSERS_PATH"
+cd /
+rm -rf "$d"
+EOF
+
 # Pre-baked CPython tool cache for actions/setup-python. The runner agent resolves its tool
 # directory from RUNNER_TOOL_CACHE (HostContext.GetDirectory(WellKnownDirectory.Tools)), else
 # falls back to the per-job emptyDir _work/_tool, which made every job re-download CPython.
@@ -118,6 +150,42 @@ for v in "$PY311_VERSION" "$PY312_VERSION" "$PY313_VERSION"; do
   "$RUNNER_TOOL_CACHE/Python/$v/x64/bin/python3" -c 'import ssl, sqlite3, ctypes, sys; print(sys.version)'
 done
 # runner must be able to add other tools (setup-node, ...) next to the baked Pythons
+chown -R runner:runner "$RUNNER_TOOL_CACHE"
+EOF
+
+# Pre-baked Node.js tool cache for actions/setup-node, same mechanism as the Pythons above.
+# The image's system Node (nodesource 24) is invisible to setup-node, so every JS job with
+# `node-version: 22|24` downloaded a full Node tarball: about 34-36 s on the home pool, 8-9 s
+# on cloud. These are the official nodejs.org linux-x64 builds, verified against the
+# release's SHASUMS256.txt, laid out as <toolcache>/node/<version>/x64 with the x64.complete
+# marker that @actions/tool-cache/actions/setup-node looks for. Covers node-version 22
+# (CognitiveSystems) and 24 (the shared default, Uploadarr, MediaRefinery). Bump the ARGs
+# when a repo moves to a newer patch; a semver input like "22" resolves to the highest
+# cached 22.x. (setup-node's check-latest false takes the cache first.)
+ARG NODE22_VERSION=22.23.5
+ARG NODE24_VERSION=24.23.0
+RUN <<'EOF'
+set -eux
+install_node() {
+  ver="$1"
+  d="$(mktemp -d)"
+  base="https://nodejs.org/dist/v${ver}"
+  tarball="node-v${ver}-linux-x64.tar.xz"
+  curl -fsSL -o "$d/$tarball" "${base}/$tarball"
+  curl -fsSL -o "$d/SHASUMS256.txt" "${base}/SHASUMS256.txt"
+  # sha256sum -c reads the filename from the checksum line, so keep the official name.
+  (cd "$d" && grep " ${tarball}$" SHASUMS256.txt | sha256sum -c -)
+  dest="$RUNNER_TOOL_CACHE/node/${ver}/x64"
+  mkdir -p "$dest"
+  tar -xJf "$d/$tarball" -C "$dest" --strip-components=1
+  touch "$dest/x64.complete"
+  "$dest/bin/node" --version
+  rm -rf "$d"
+}
+install_node "$NODE22_VERSION"
+install_node "$NODE24_VERSION"
+test -f "$RUNNER_TOOL_CACHE/node/$NODE22_VERSION/x64/x64.complete"
+test -f "$RUNNER_TOOL_CACHE/node/$NODE24_VERSION/x64/x64.complete"
 chown -R runner:runner "$RUNNER_TOOL_CACHE"
 EOF
 
