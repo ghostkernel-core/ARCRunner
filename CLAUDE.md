@@ -1,7 +1,6 @@
 # CLAUDE.md — ARCRunner
 
-This repo builds the custom GitHub Actions runner image used by the AutomationNexus and
-ApplyForge ARC (actions-runner-controller) pools. It is **public** and contains only
+This repo builds the custom GitHub Actions runner image used by the AutomationNexus ARC (actions-runner-controller) pools. It is **public** and contains only
 `Dockerfile.runner` and the build workflow — no secrets.
 
 > **Personal-account repo, not an AutomationNexus org repo.** This repo was transferred out

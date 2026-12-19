@@ -1,11 +1,11 @@
 # ARCRunner
 
-Builds the custom GitHub Actions runner image used by the AutomationNexus and ApplyForge
+Builds the custom GitHub Actions runner image used by the AutomationNexus
 ARC (actions-runner-controller) pools.
 
 This repo is **public** on purpose — it holds only a Dockerfile + build workflow (no secrets).
 It's a personal repo (moved out of the AutomationNexus org) — the image it builds is still
-consumed by both orgs' self-hosted k3s runner pools.
+consumed by the org's self-hosted k3s runner pools (gh-runner-cloud and gh-runner-home).
 
 The image build runs on GitHub-hosted `ubuntu-latest` — this repo has no access to either
 org's private ARC pool, and building the pool's own image on GitHub-hosted infra avoids the
