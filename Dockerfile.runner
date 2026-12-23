@@ -204,6 +204,24 @@ RUN d="$(mktemp -d)" \
     && rm -rf "$d" \
     && rclone version
 
+# PowerShell 7 for repos whose tests run .ps1 tools; without it those tests are skipped in CI.
+# Pinned release tarball: bump the version and the sha256 together (nightly rebuilds do not
+# move them). The build fails if pwsh cannot start.
+ENV POWERSHELL_TELEMETRY_OPTOUT=1 \
+    POWERSHELL_UPDATECHECK=Off
+ARG PWSH_VERSION=7.7.1
+ARG PWSH_SHA256=a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb
+RUN d="$(mktemp -d)" \
+    && curl -fsSL -o "$d/pwsh.tar.gz" \
+       "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-linux-x64.tar.gz" \
+    && echo "${PWSH_SHA256}  $d/pwsh.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt/powershell \
+    && tar -xzf "$d/pwsh.tar.gz" -C /opt/powershell --no-same-owner \
+    && chmod 0755 /opt/powershell/pwsh \
+    && ln -s /opt/powershell/pwsh /usr/local/bin/pwsh \
+    && rm -rf "$d" \
+    && pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
 # Narrow sudo (replace the base image's broad passwordless-sudo group)
 RUN gpasswd -d runner sudo \
     && printf '%s\n' \
