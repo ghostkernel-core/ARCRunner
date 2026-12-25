@@ -42,6 +42,8 @@ check "tool cache setting" "RUNNER_TOOL_CACHE and AGENT_TOOLSDIRECTORY = $toolca
 check "tool cache writable" "a writable $toolcache" '^writable$' \
   bash -c 'test -w "$1" && echo writable' _ "$toolcache"
 check "sudo apt-get" "passwordless sudo for apt-get" '^apt [0-9]' sudo -n /usr/bin/apt-get --version
+check "sudo for other commands" "a refusal" '^refused$' \
+  bash -c 'if sudo -n /usr/bin/id >/dev/null 2>&1; then echo allowed; else echo refused; fi'
 
 check "runner" "a version from bin/Runner.Listener" '^[0-9]+\.[0-9]+\.[0-9]+$' \
   "$runner_home/bin/Runner.Listener" --version

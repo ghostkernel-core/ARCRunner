@@ -223,12 +223,16 @@ RUN d="$(mktemp -d)" \
     && rm -rf "$d" \
     && pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
 
-# Narrow sudo (replace the base image's broad passwordless-sudo group)
+# Narrow sudo (replace the base image's broad passwordless-sudo group).
+# The base image writes an /etc/sudoers that does not read /etc/sudoers.d, so the include line is
+# added here; without it the rule below is ignored and the runner has no sudo at all.
 RUN gpasswd -d runner sudo \
     && printf '%s\n' \
       'runner ALL=(ALL) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/dpkg' \
       > /etc/sudoers.d/99-runner-ci \
     && chmod 0440 /etc/sudoers.d/99-runner-ci \
-    && visudo -cf /etc/sudoers.d/99-runner-ci
+    && { grep -qE '^[@#]includedir /etc/sudoers\.d' /etc/sudoers \
+      || echo '@includedir /etc/sudoers.d' >> /etc/sudoers; } \
+    && visudo -c
 
 USER runner
