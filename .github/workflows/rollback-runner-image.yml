@@ -1,0 +1,75 @@
+name: Point :latest at a snapshot
+
+# The way back when a bad image reached :latest. Started by hand only. It moves the :latest
+# tag to an existing snapshot-YYYYMMDD-<sha> tag without building anything; both pools
+# always pull, so new runner pods take that image.
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: "Snapshot tag to use (snapshot-YYYYMMDD-<sha>)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/ghostkernel-core/arcrunner
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # First, so a wrong input stops the run before any login.
+      - name: Check the tag name
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+        run: |
+          if [[ ! $SNAPSHOT =~ ^snapshot-[0-9]{8}-[0-9a-f]{7}$ ]]; then
+            echo "::error::Not a snapshot tag. Expected snapshot-YYYYMMDD-<7 hex digits>."
+            exit 1
+          fi
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point :latest at the snapshot
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+        run: |
+          digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+          if ! wanted=$(digest "$IMAGE:$SNAPSHOT"); then
+            echo "::error::The tag $SNAPSHOT does not exist. Nothing was changed."
+            exit 1
+          fi
+          before=$(digest "$IMAGE:latest")
+          echo ":latest before: $before"
+          # --prefer-index=false copies the manifest as it is, so the digests stay equal.
+          docker buildx imagetools create --prefer-index=false -t "$IMAGE:latest" "$IMAGE:$SNAPSHOT"
+          after=$(digest "$IMAGE:latest")
+          echo ":latest after:  $after"
+          if [[ $after != "$wanted" ]]; then
+            echo "::error:::latest does not have the digest of $SNAPSHOT ($wanted)."
+            exit 1
+          fi
+
+      - name: Reminder
+        run: |
+          {
+            echo "The nightly build overwrites :latest again. While the old image is in use:"
+            echo ""
+            echo "    gh workflow disable build-runner-image.yml --repo $GITHUB_REPOSITORY"
+            echo ""
+            echo "When the fix is merged:"
+            echo ""
+            echo "    gh workflow enable build-runner-image.yml --repo $GITHUB_REPOSITORY"
+            echo "    gh workflow run build-runner-image.yml --repo $GITHUB_REPOSITORY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
