@@ -52,8 +52,8 @@ check "docker client" "a Docker version" '^Docker version [0-9]' docker --versio
 check "buildx" "a buildx version" 'buildx v?[0-9]' docker buildx version
 
 check "system python" "Python 3" '^Python 3\.' python3 --version
+# setup-python and setup-node take a cached version only with the marker beside the x64 folder.
 for minor in 3.11 3.12 3.13; do
-  # setup-python takes a cached version only with the marker beside the x64 folder.
   dir=""
   for candidate in "$toolcache/Python/$minor".*/x64; do
     [[ -f "$candidate.complete" ]] && dir="$candidate"
@@ -69,10 +69,10 @@ done
 for major in 22 24; do
   dir=""
   for candidate in "$toolcache/node/$major".*/x64; do
-    [[ -d $candidate ]] && dir="$candidate"
+    [[ -f "$candidate.complete" ]] && dir="$candidate"
   done
   if [[ -z $dir ]]; then
-    fail "tool cache node $major" "$toolcache/node/$major.*/x64" "none"
+    fail "tool cache node $major" "$toolcache/node/$major.*/x64 with x64.complete" "none"
     continue
   fi
   check "tool cache node $major" "Node $major" "^v$major\\." "$dir/bin/node" --version

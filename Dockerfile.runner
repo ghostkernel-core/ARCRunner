@@ -158,7 +158,8 @@ EOF
 # `node-version: 22|24` downloaded a full Node tarball: about 34-36 s on the home pool, 8-9 s
 # on cloud. These are the official nodejs.org linux-x64 builds, verified against the
 # release's SHASUMS256.txt, laid out as <toolcache>/node/<version>/x64 with the x64.complete
-# marker that @actions/tool-cache/actions/setup-node looks for. Covers node-version 22
+# marker beside the x64 folder: actions/setup-node ignores a cached version without it, or
+# with the marker inside x64. Covers node-version 22
 # (CognitiveSystems) and 24 (the shared default, Uploadarr, MediaRefinery). Bump the ARGs
 # when a repo moves to a newer patch; a semver input like "22" resolves to the highest
 # cached 22.x. (setup-node's check-latest false takes the cache first.)
@@ -178,14 +179,14 @@ install_node() {
   dest="$RUNNER_TOOL_CACHE/node/${ver}/x64"
   mkdir -p "$dest"
   tar -xJf "$d/$tarball" -C "$dest" --strip-components=1
-  touch "$dest/x64.complete"
+  touch "$dest.complete"
   "$dest/bin/node" --version
   rm -rf "$d"
 }
 install_node "$NODE22_VERSION"
 install_node "$NODE24_VERSION"
-test -f "$RUNNER_TOOL_CACHE/node/$NODE22_VERSION/x64/x64.complete"
-test -f "$RUNNER_TOOL_CACHE/node/$NODE24_VERSION/x64/x64.complete"
+test -f "$RUNNER_TOOL_CACHE/node/$NODE22_VERSION/x64.complete"
+test -f "$RUNNER_TOOL_CACHE/node/$NODE24_VERSION/x64.complete"
 chown -R runner:runner "$RUNNER_TOOL_CACHE"
 EOF
 
