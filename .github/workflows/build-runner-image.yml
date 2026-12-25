@@ -19,6 +19,7 @@ on:
     paths:
       - Dockerfile.runner
       - .github/workflows/build-runner-image.yml
+      - tools/start-test.sh
 
 permissions:
   contents: read
@@ -50,16 +51,36 @@ jobs:
         id: snap
         run: echo "tag=snapshot-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and push
+      # Build into the local Docker only. Nothing reaches the registry before the start test
+      # has passed, and the push below sends this same image (no second build that could pull
+      # other packages). provenance is off because the local Docker cannot load attestations.
+      - name: Build (not pushed yet)
         uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.runner
           platforms: linux/amd64
-          push: true
+          load: true
+          provenance: false
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ steps.snap.outputs.tag }}
+
+      - name: Start test
+        env:
+          TAG: ${{ steps.snap.outputs.tag }}
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/tools/start-test.sh:/tmp/start-test.sh:ro" \
+            "$IMAGE:$TAG" bash /tmp/start-test.sh
+
+      # Snapshot first: if a push fails, :latest still points at the old image.
+      - name: Push the tested image
+        env:
+          TAG: ${{ steps.snap.outputs.tag }}
+        run: |
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
 
   # GitHub disables a scheduled workflow after 60 days with no repository activity. When that
   # happened on 2026-11-05 the pools stopped getting fresh images, GitHub rejected the old
