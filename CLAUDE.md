@@ -53,11 +53,14 @@ This repo builds the custom GitHub Actions runner image used by the AutomationNe
 For an image that passed the test and is still bad. The full steps are in README, "Way back to
 an older image"; the order matters:
 
-1. `gh workflow disable build-runner-image.yml --repo ghostkernel-core/ARCRunner`, and make sure
-   no build is still running. Otherwise the next build overwrites `:latest` again.
-2. `gh workflow run rollback-runner-image.yml --repo ghostkernel-core/ARCRunner -f snapshot=<tag>`
+1. Wait until no build is queued or running. It would overwrite `:latest`, and its `keepalive` job
+   switches the build workflow on again.
+2. `gh workflow disable build-runner-image.yml --repo ghostkernel-core/ARCRunner`
+3. Confirm that no build started in between and that the workflow is still `disabled_manually`
+   (command in README). If not, repeat from step 1.
+4. `gh workflow run rollback-runner-image.yml --repo ghostkernel-core/ARCRunner -f snapshot=<tag>`
    with the last good `snapshot-...` tag.
-3. After the fix is merged, enable the build workflow and run it. Do not leave it off.
+5. After the fix is merged, enable the build workflow and run it. Do not leave it off.
 
 These commands change the image every runner pod takes: run them only when the user asks for it.
 

@@ -58,17 +58,21 @@ if the test is wrong) by pull request. A passing upstream problem can be retried
 
 For an image that passed the test and is still bad. The order matters:
 
-1. Switch the build off, so that no nightly run or merge overwrites `:latest`:
-   `gh workflow disable build-runner-image.yml --repo ghostkernel-core/ARCRunner`
-2. Make sure no build is still running (it would push afterwards):
+1. Wait until no build is queued or running. It would push `:latest` afterwards, and the job
+   `keepalive` in every nightly or hand-started run switches the build workflow on again:
    `gh run list --workflow=build-runner-image.yml --repo ghostkernel-core/ARCRunner --limit 5`
-3. Pick the last good `snapshot-...` tag (package page, or the log of a good build run).
-4. **Actions → "Point :latest at a snapshot" → Run workflow** with that tag, or:
+2. Switch the build off, so that no nightly run or merge overwrites `:latest`:
+   `gh workflow disable build-runner-image.yml --repo ghostkernel-core/ARCRunner`
+3. Confirm that it is still off. Run the list from step 1 again; if a build started in between,
+   wait for it and repeat step 2. Then this must print `disabled_manually`:
+   `gh api repos/ghostkernel-core/ARCRunner/actions/workflows/build-runner-image.yml --jq .state`
+4. Pick the last good `snapshot-...` tag (package page, or the log of a good build run).
+5. **Actions → "Point :latest at a snapshot" → Run workflow** with that tag, or:
    `gh workflow run rollback-runner-image.yml --repo ghostkernel-core/ARCRunner -f snapshot=<tag>`
-5. The run shows the digest of `:latest` before and after. New runner pods take the old image
+6. The run shows the digest of `:latest` before and after. New runner pods take the old image
    by themselves; pods that already run a job finish on the image they started with. Idle pods
    keep theirs until they have run one job or are deleted.
-6. When the fix is merged, switch the build on again and start it:
+7. When the fix is merged, switch the build on again and start it:
    `gh workflow enable build-runner-image.yml --repo ghostkernel-core/ARCRunner` and
    `gh workflow run build-runner-image.yml --repo ghostkernel-core/ARCRunner`
 
