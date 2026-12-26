@@ -1,7 +1,7 @@
 # CLAUDE.md — ARCRunner
 
-This repo builds the custom GitHub Actions runner image used by the AutomationNexus ARC (actions-runner-controller) pools. It is **public** and contains only
-`Dockerfile.runner` and the build workflow — no secrets.
+This repo builds the custom GitHub Actions runner image used by the AutomationNexus ARC (actions-runner-controller) pools. It is **public** and contains
+`Dockerfile.runner`, its start test and the workflows that build, check and roll back the image — no secrets.
 
 > **Personal-account repo, not an AutomationNexus org repo.** This repo was transferred out
 > of the `AutomationNexus` org to the personal account `ghostkernel-core` — it no longer has
@@ -33,10 +33,33 @@ This repo builds the custom GitHub Actions runner image used by the AutomationNe
 
 ## Editable files
 
-- Only edit `Dockerfile.runner` and `.github/workflows/build-runner-image.yml` unless the
-  user explicitly requests other paths.
-- Keep the `FROM` image tag in `Dockerfile.runner` and any `TAG` (or equivalent base-tag
-  reference) in the build workflow **in lockstep** when bumping the Actions runner version.
+- Only edit `Dockerfile.runner`, `tools/start-test.sh` and
+  `.github/workflows/build-runner-image.yml` unless the user explicitly requests other paths.
+
+## Image rules
+
+- The base stays `FROM ghcr.io/actions/actions-runner:latest`. There is no runner version to
+  bump by hand: the nightly build takes the newest runner. `TAG` in the build workflow is the
+  name of the snapshot (`snapshot-YYYYMMDD-<sha>`); it has nothing to match in `FROM`.
+- The build workflow builds the image, runs `tools/start-test.sh` in it, and pushes the snapshot
+  and `:latest` only when the test passed. Never push `:latest` before the test, and never
+  weaken a check to get a build through.
+- A new tool or path in the image that jobs rely on needs a check in `tools/start-test.sh`.
+  `ci.yml` (job `build-check`) runs the same test on every PR.
+- Actions are pinned by commit hash, with the version as a comment.
+
+## Way back
+
+For an image that passed the test and is still bad. The full steps are in README, "Way back to
+an older image"; the order matters:
+
+1. `gh workflow disable build-runner-image.yml --repo ghostkernel-core/ARCRunner`, and make sure
+   no build is still running. Otherwise the next build overwrites `:latest` again.
+2. `gh workflow run rollback-runner-image.yml --repo ghostkernel-core/ARCRunner -f snapshot=<tag>`
+   with the last good `snapshot-...` tag.
+3. After the fix is merged, enable the build workflow and run it. Do not leave it off.
+
+These commands change the image every runner pod takes: run them only when the user asks for it.
 
 ## QA gates
 
@@ -46,9 +69,8 @@ Before opening a PR, run local QA in the same task:
 git status --short --branch   # confirm not on main
 git diff --check
 ```
-Plus: verify `FROM` tag in `Dockerfile.runner` matches the workflow `TAG` / base reference
-(see README "Bumping the runner version"). Dispatch `qa-gatekeeper` or run `/qa` before
-push. Run `/prepush` before opening or updating a PR.
+Plus: check the image rules above. Dispatch `qa-gatekeeper` or run `/qa` before push. Run
+`/prepush` before opening or updating a PR.
 
 ## Shell (Windows local)
 
@@ -62,9 +84,9 @@ push. Run `/prepush` before opening or updating a PR.
 
 | Agent | Use for | Model |
 |-------|---------|-------|
-| `qa-gatekeeper` | Branch policy + FROM/TAG lockstep check before PR | haiku |
+| `qa-gatekeeper` | Branch policy + image rules check before PR | haiku |
 
-This repo's scope is small enough (one Dockerfile, one workflow) that no architect/reviewer/
+This repo's scope is small enough (one Dockerfile, a few workflows) that no architect/reviewer/
 security-auditor agents are warranted — adding them would be over-engineering for the
 surface area here. This deliberately minimal team is a documented exception within the
 broader cross-repo org model; see the workspace-root `CLAUDE.md`'s "Agent organization"
@@ -76,9 +98,9 @@ section for the full rationale.
 
 ## CI is self-contained
 
-All four workflows (`ci.yml`, `build-runner-image.yml`, `semgrep.yml`) run entirely on
-GitHub-hosted `ubuntu-latest` with `GITHUB_TOKEN` only — no reusable-workflow calls, no
-CI-Bot App, no org secrets. This repo no longer has access to any of those (see the
+All four workflows (`ci.yml`, `build-runner-image.yml`, `rollback-runner-image.yml`,
+`semgrep.yml`) run entirely on GitHub-hosted `ubuntu-latest` with `GITHUB_TOKEN` only — no
+reusable-workflow calls, no CI-Bot App, no org secrets. This repo no longer has access to any of those (see the
 personal-account note above), so there is nothing to route through a shared workflow. If a
 future need genuinely requires cross-repo automation, that's a fresh design decision, not a
 reconnection to the old AutomationNexus machinery.
