@@ -1,6 +1,6 @@
 # Branch Policy
 
-GitHub branch protection may be unavailable on the current plan. CI guards and local git hooks enforce the same rules.
+`main` is protected by the `protect-main` ruleset; a local git hook also blocks direct pushes.
 
 ## Protected branch
 
@@ -10,7 +10,9 @@ GitHub branch protection may be unavailable on the current plan. CI guards and l
 
 This repo has **no `dev` branch**. If `dev` is added later, treat it like other AutomationNexus repos: feature branch PRs into `dev`, then promote to `main` via workflow — never direct push to either.
 
-Direct `git push` to `main` is blocked locally (`.githooks/pre-push`) and fails CI if bypassed.
+Direct `git push` to `main` is blocked locally (`.githooks/pre-push`).
+
+A merge that changes the Dockerfile, the build workflow or the start test builds the image at once, and the pools pull it.
 
 ## Feature branch workflow
 
@@ -18,15 +20,15 @@ Direct `git push` to `main` is blocked locally (`.githooks/pre-push`) and fails 
 git checkout main
 git pull origin main
 git checkout -b ci/short-description
-REM ... edit Dockerfile.runner and/or build workflow ...
+REM ... edit Dockerfile.runner, tools/start-test.sh and/or a workflow ...
 git diff --check
 git push -u origin HEAD
 gh pr create --base main --title "Short title" --body "Summary and test plan"
 ```
 
-After CI is green on the PR, merge on GitHub. Delete the feature branch when prompted.
+The `build-check` job builds the image and runs the start test in it. After CI is green on the PR, merge on GitHub. Delete the feature branch when prompted.
 
-When bumping the runner base image, edit the `FROM` tag in `Dockerfile.runner` and the workflow `TAG` together (keep them in lockstep).
+The base image stays `ghcr.io/actions/actions-runner:latest`, so a runner release needs no change here. Start test, red nightly builds and the way back: see the [README](../../README.md).
 
 ## Local hook setup (once per clone)
 
@@ -38,9 +40,9 @@ Or manually: `git config core.hooksPath .githooks`
 
 Requires Git Bash (Git for Windows). The hook blocks `git push` to `main`.
 
-## CI guard
+## Actions
 
-The **Guard Main Direct Push** job in `.github/workflows/build-runner-image.yml` follows the HomeAssistant pattern: only `github-actions[bot]` may push to `main` outside a PR merge path. Do not bypass CI guards.
+Every action in a workflow is pinned by commit hash, with the version as a comment.
 
 ## Agent rules
 

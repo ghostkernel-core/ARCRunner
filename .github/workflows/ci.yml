@@ -22,14 +22,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build (no push)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.runner
           platforms: linux/amd64
-          push: false
+          load: true
+          provenance: false
+          tags: arcrunner:test
+
+      # The same test the image build runs before it moves :latest.
+      - name: Start test
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/tools/start-test.sh:/tmp/start-test.sh:ro" \
+            arcrunner:test bash /tmp/start-test.sh
